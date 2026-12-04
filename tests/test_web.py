@@ -6,6 +6,8 @@ import http.client
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -22,11 +24,13 @@ class FakeService:
     def __init__(self):
         self.slow = False
 
-    def _work(self, source, output, password, *, operation, progress=None, cancel=None, **kwargs):
+    def _work(self, source, output, password, *, operation, progress=None, cancel=None, working_key=None, **kwargs):
         from ampc_studio.errors import AuthenticationError, CancelledError
         if password == "incorrecta":
             raise AuthenticationError("Contraseña incorrecta o archivo dañado.")
         data = Path(source).read_bytes()
+        if operation == "encrypt":
+            data = working_key.apply(0, data)
         if self.slow:
             for _ in range(200):
                 if cancel and cancel.is_set():
@@ -39,7 +43,7 @@ class FakeService:
         else:
             plain = data
         if output:
-            Path(output).write_bytes(plain)
+            Path(output).write_bytes(working_key.apply(0, plain) if operation == "decrypt" else plain)
             Path(output).chmod(0o600)
         if progress:
             progress(len(data), len(data))
@@ -320,6 +324,37 @@ class WebTests(unittest.TestCase):
             self.server.state.job.last_access = time.monotonic() - web.RESULT_TTL_SECONDS - 5
         self.server.service_actions()
         self.assertIsNone(self.server.state.job)
+
+    def test_readable_copies_are_sealed_on_disk(self):
+        from ampc_studio import service
+
+        secret = b"Texto privado de la prueba. " * 100
+        self.service = self.server.state.service = service
+        issued = self.issue_key()
+        _, job = self.job(secret, key_id=issued["key_id"])
+        self.assertEqual(self.wait_job(job["id"])["status"], "completed")
+        _, _, sealed = self.request("GET", "/api/jobs/" + job["id"] + "/download")
+        on_disk = [path.read_bytes() for path in self.server.state.workspace.rglob("*.bin")]
+        self.request("POST", "/api/clear")
+        _, job = self.job(sealed, operation="decrypt", password=issued["recovery_key"])
+        self.assertEqual(self.wait_job(job["id"])["status"], "completed")
+        _, _, restored = self.request("GET", "/api/jobs/" + job["id"] + "/download")
+        self.assertEqual(restored, secret)
+        on_disk += [path.read_bytes() for path in self.server.state.workspace.rglob("*.bin")]
+        self.assertEqual(len(on_disk), 4)
+        for data in on_disk:
+            self.assertNotIn(b"Texto privado", data)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.geteuid() == 0 and Path("/proc/net/tcp").read_text(),
+                         "Necesita root y la tabla de conexiones de Linux")
+    def test_other_accounts_cannot_use_a_leaked_token(self):
+        attack = ("import sys, urllib.request as u, urllib.error as e\n"
+                  "r = u.Request(sys.argv[1] + '/api/config', headers={'X-AMPC-Token': sys.argv[2]})\n"
+                  "try: print(u.urlopen(r).status)\nexcept e.HTTPError as x: print(x.code)\n")
+        for uid, expected in ((0, "200"), (65534, "403")):
+            result = subprocess.run(["/usr/bin/python3", "-I", "-c", attack, self.server.origin, self.token],
+                                    user=uid, cwd="/", capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(), expected)
 
     def test_close_removes_workspace(self):
         workspace = self.server.state.workspace

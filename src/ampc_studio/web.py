@@ -35,7 +35,8 @@ from . import __version__
 from .algorithm import backend_info
 from .errors import AMPCError, CancelledError, ResourceLimitError
 from .format6 import RecoveryKey, container_size_for
-from .safeio import check_free_space, private_workspace
+from .safeio import check_free_space, private_workspace, remove_workspace
+from .sealed import SealedReader, SealedWriter, WorkingKey
 from .trace import JobTrace
 
 MIB = 1024 * 1024
@@ -71,6 +72,32 @@ def encryption_limit() -> int:
         else:
             high = middle - 1
     return low
+
+
+def _same_account(client: tuple[str, int], port: int) -> bool:
+    """Linux shows the browser's arguments, token included, to every account on the computer.
+
+    Only this account, or root, may use the session. WSL forwards Windows browsers as root.
+    """
+    if not sys.platform.startswith("linux"):
+        return True
+
+    def entry(host: str, number: int) -> str:
+        return f"{int.from_bytes(socket.inet_aton(host), sys.byteorder):08X}:{number:04X}"
+
+    local, remote = entry(*client), entry("127.0.0.1", port)
+    # The table can skip a row when other connections close while it is being read.
+    for table in ("tcp", "tcp6") * 2:
+        with suppress(OSError):
+            rows = Path("/proc/net", table).read_text().splitlines()
+            if not rows:
+                return True  # WSL 1 does not list connections, not even the column names.
+            for line in rows[1:]:
+                fields = line.split()
+                if fields[1].endswith(local) and fields[2].endswith(remote):
+                    # A socket its owner has closed is listed as root, so it must still be open.
+                    return fields[3] == "01" and int(fields[7]) in (0, os.geteuid())
+    return False
 
 
 def _safe_name(name: str) -> str:
@@ -146,6 +173,8 @@ class Job:
     phase: str = "upload"
     phase_record: int | None = None
     trace: JobTrace | None = None
+    # Seals the readable copy: the upload when encrypting and the result when decrypting.
+    working_key: WorkingKey = field(default_factory=WorkingKey, repr=False)
 
     def trace_available(self) -> bool:
         if self.trace is None:
@@ -288,11 +317,12 @@ class ApplicationState:
                     job.phase_record = record
             common = {"progress": progress, "cancel": job.cancel}
             if job.operation == "encrypt":
-                result = self.service.encrypt_file(job.source, job.output, secret, stage=stage, trace=job.trace, **common)
+                result = self.service.encrypt_file(job.source, job.output, secret, stage=stage, trace=job.trace,
+                                                   working_key=job.working_key, **common)
             elif job.operation == "decrypt":
                 result = self.service.decrypt_file(job.source, job.output, secret,
                     max_plaintext_bytes=min(MAX_WORKSPACE_BYTES - 2 * job.input_bytes, 1 << 30), stage=stage,
-                    trace=job.trace, **common)
+                    trace=job.trace, working_key=job.working_key, **common)
             else:
                 result = self.service.verify_file(job.source, secret, **common)
             if job.operation != "verify" and job.input_bytes + job.output.stat().st_size > MAX_WORKSPACE_BYTES:
@@ -339,7 +369,7 @@ class ApplicationState:
             thread = self.job.thread if self.job else None
         if thread is not None:
             thread.join()
-        shutil.rmtree(self.workspace, ignore_errors=True)
+        remove_workspace(self.workspace)
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -464,6 +494,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def _check(self, *, api=False, mutating=False):
+        if not _same_account(self.client_address, self.server.server_port):
+            raise RequestError(403, "Solo la cuenta que abrió AMPC puede usar esta sesión.")
         expected = f"127.0.0.1:{self.server.server_port}"
         if self.headers.get_all("Host") != [expected]:
             raise RequestError(403, "Host no autorizado.")
@@ -632,6 +664,7 @@ class Handler(BaseHTTPRequestHandler):
                     os.close(descriptor)
                 raise
             with output:
+                upload = SealedWriter(output, job.working_key) if job.operation == "encrypt" else output
                 remaining = size
                 while remaining:
                     if job.cancel.is_set() or self.server.state.closing:
@@ -639,7 +672,7 @@ class Handler(BaseHTTPRequestHandler):
                     part = self.rfile.read(min(remaining, CHUNK_BYTES))
                     if not part:
                         raise RequestError(400, "La carga del archivo quedó incompleta.")
-                    output.write(part)
+                    upload.write(part)
                     remaining -= len(part)
             self.server.state.start(job, options)
         except BaseException:
@@ -671,7 +704,8 @@ class Handler(BaseHTTPRequestHandler):
             with source:
                 disposition = "attachment; filename=\"archivo-ampc.bin\"; filename*=UTF-8''" + quote(job.download_name, safe="")
                 self._headers(200, "application/octet-stream", file_info.st_size, {"Content-Disposition": disposition})
-                shutil.copyfileobj(source, self.wfile, length=CHUNK_BYTES)
+                result = SealedReader(source, job.working_key) if job.operation == "decrypt" else source
+                shutil.copyfileobj(result, self.wfile, length=CHUNK_BYTES)
         finally:
             with self.server.state.lock:
                 job.downloads -= 1

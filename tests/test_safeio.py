@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import errno
+import io
 import os
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ampc_studio import sealed
 from ampc_studio.errors import OutputExistsError, ValidationError
 
 try:
@@ -288,6 +291,46 @@ class SafeIOTests(unittest.TestCase):
             safeio.AtomicOutput(self.root / "output"),
         ):
             pass
+
+
+class SealedCopyTests(unittest.TestCase):
+    def test_uneven_writes_and_reads_recover_the_file(self):
+        data, stored = os.urandom(2 * sealed.PAGE_BYTES + 77), io.BytesIO()
+        key = sealed.WorkingKey()
+        writer = sealed.SealedWriter(stored, key)
+        for start in range(0, len(data), 50001):
+            self.assertEqual(writer.write(data[start : start + 50001]), len(data[start : start + 50001]))
+        self.assertEqual(len(stored.getvalue()), len(data))
+        self.assertNotEqual(stored.getvalue()[:32], data[:32])
+        stored.seek(0)
+        reader = sealed.SealedReader(stored, key)
+        self.assertEqual(b"".join(iter(lambda: reader.read(33333), b"")), data)
+
+
+class WorkspaceCleanupTests(unittest.TestCase):
+    def test_next_session_removes_only_abandoned_folders(self):
+        code = ("import os, sys; from ampc_studio.safeio import private_workspace as w\n"
+                "f = w(); (f / 'job').mkdir(); (f / 'job' / 'input.bin').write_bytes(b'x'); print(f, flush=True)\n"
+                "sys.stdin.read() if len(sys.argv) > 1 else None\nos._exit(1)")
+        with tempfile.TemporaryDirectory() as base:
+            environment = {**os.environ, **dict.fromkeys(("TMPDIR", "TEMP", "TMP", "XDG_RUNTIME_DIR"), base),
+                           "PYTHONPATH": os.pathsep.join(sys.path), "PYTHONUTF8": "1"}
+
+            def run(*arguments, **options):
+                return subprocess.Popen([sys.executable, "-c", code, *arguments], env=environment, text=True,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, **options)
+
+            alive = run("wait")
+            try:
+                busy = Path(alive.stdout.readline().strip())
+                crashed = Path(run().communicate()[0].strip())
+                self.assertTrue((crashed / "job" / "input.bin").exists())
+                latest = Path(run().communicate()[0].strip())
+                self.assertFalse(crashed.exists())
+                self.assertTrue(latest.exists())
+                self.assertTrue((busy / "job" / "input.bin").exists())
+            finally:
+                alive.communicate()
 
 
 if __name__ == "__main__":

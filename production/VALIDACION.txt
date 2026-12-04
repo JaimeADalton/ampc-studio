@@ -10,12 +10,15 @@ Linux x86_64
 Aislamiento y cierre
 Ambos ejecutables rechazaron claves incorrectas, archivos truncados y etiquetas de autenticación modificadas. El servidor rechazó solicitudes con origen o credenciales de sesión incorrectos y eliminó su carpeta temporal al cerrar durante una carga incompleta.
 
+Protección de la sesión y de las copias temporales
+En Linux con kernel 6.18, otra cuenta que obtuvo la clave de sesión recibió un rechazo al intentar leer un archivo abierto. En Windows, tras cerrar el programa a la fuerza, la carpeta temporal no contenía texto legible y se eliminó al volver a abrirlo.
+
 Interoperabilidad y rendimiento
 Windows verificó y recuperó el archivo cifrado en Linux. Linux hizo lo mismo con el generado en Windows. Los dos archivos recuperados coincidieron byte por byte con los 2.800.000 bytes de entrada. Cada archivo cifrado ocupó 3.202.908 bytes.
 
                    Cifrado        Recuperación
-Windows              9,98 s          8,03 s
-Linux bajo WSL       9,74 s          7,79 s
+Windows             10,03 s          8,19 s
+Linux bajo WSL      10,11 s          8,92 s
 
 Los tiempos corresponden al proceso CLI completo en el equipo de prueba. SHA-256 de la entrada sintética
 b41c1d4ed3d09565388489240f390b38b3d9ea3c2b38de59c9f6111401d090a5

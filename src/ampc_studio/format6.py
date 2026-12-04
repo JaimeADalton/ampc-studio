@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, BinaryIO, Protocol
 from . import wide
 from .algorithm import decrypt_inner, encrypt_inner
 from .errors import AuthenticationError, FormatError, ResourceLimitError, ValidationError
-from .safeio import AtomicOutput, check_free_space, private_workspace
+from .safeio import AtomicOutput, check_free_space, private_workspace, remove_workspace
+from .sealed import WorkingKey
 
 if TYPE_CHECKING:
     from .trace import JobTrace
@@ -44,6 +45,10 @@ AUTH_ERROR = "La clave de recuperación es incorrecta o el archivo está dañado
 CancelCheck = Callable[[], None] | None
 Progress = Callable[[int, int], None] | None
 Stage = Callable[[str, int | None], None] | None
+
+
+class ByteSource(Protocol):
+    def read(self, count: int = -1, /) -> bytes: ...
 
 
 class ByteSink(Protocol):
@@ -174,7 +179,7 @@ def _read_exact(source: BinaryIO, count: int) -> bytes:
     return bytes(result)
 
 
-def _read_chunk(source: BinaryIO, count: int) -> bytes:
+def _read_chunk(source: ByteSource, count: int) -> bytes:
     result = bytearray()
     while len(result) < count:
         remaining = count - len(result)
@@ -257,7 +262,7 @@ def _working_file(required: int) -> Iterator[BinaryIO]:
         with AtomicOutput(directory / "body") as output:
             yield output.file
     finally:
-        directory.rmdir()
+        remove_workspace(directory)
 
 
 def _blocks(source: BinaryIO, size: int, cancel_check: CancelCheck) -> Iterator[bytes]:
@@ -281,7 +286,7 @@ def _mix(
 
 
 def encrypt_stream(
-    source: BinaryIO,
+    source: ByteSource,
     destination: ByteSink,
     key: RecoveryKey,
     *,
@@ -442,8 +447,9 @@ def decrypt_stream(
         tag = _read_envelope(source, work, snapshot, size, envelope, cancel_check)
         _mix(work, size, keys.wide, inverse=True, cancel_check=cancel_check, stage=stage, trace=trace)
         content = _content_mac(keys.content)
+        working_key = WorkingKey()
         total, records = _recover_records(
-            work, size - HIDDEN_PAD_BYTES, info, keys, content, stage, cancel_check, max_plaintext_bytes, trace,
+            work, working_key, size - HIDDEN_PAD_BYTES, info, keys, content, stage, cancel_check, max_plaintext_bytes, trace,
             progress, total_bytes or size + ENVELOPE_OVERHEAD,
         )
         if stage:
@@ -459,8 +465,10 @@ def decrypt_stream(
         if trace:
             trace.seal(prefix, tag, envelope.digest())
         work.seek(0)
+        position = 0
         for block in _blocks(work, total, cancel_check):
-            _write_all(destination, block)
+            _write_all(destination, working_key.apply(position, block))
+            position += len(block)
         _check(cancel_check)
     consumed = size + ENVELOPE_OVERHEAD
     if progress:
@@ -469,7 +477,7 @@ def decrypt_stream(
 
 
 def _recover_records(
-    work: BinaryIO, size: int, info: HeaderInfo, keys: _Keys, content: hmac.HMAC,
+    work: BinaryIO, working_key: WorkingKey, size: int, info: HeaderInfo, keys: _Keys, content: hmac.HMAC,
     stage: Stage, cancel_check: CancelCheck, max_plaintext_bytes: int, trace: JobTrace | None,
     progress: Progress, total_bytes: int,
 ) -> tuple[int, int]:
@@ -519,7 +527,7 @@ def _recover_records(
         if total + length > max_plaintext_bytes:
             raise ResourceLimitError("El contenido supera el límite de descifrado.")
         work.seek(total)
-        _write_all(work, payload)
+        _write_all(work, working_key.apply(total, payload))
         digest.update(payload)
         content.update(payload)
         total += length

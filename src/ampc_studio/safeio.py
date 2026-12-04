@@ -10,10 +10,12 @@ from __future__ import annotations
 import errno
 import os
 import secrets
+import shutil
 import stat
+import sys
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import BinaryIO
 
@@ -92,8 +94,62 @@ def _private_child(parent: Path, name: str) -> Path:
         raise
 
 
+WORKSPACE_PREFIX = "ampc-studio-"
+WORKSPACE_LOCK = "en-uso"
+_workspace_locks: dict[Path, int] = {}
+
+
+def _lock_workspace(folder: Path, flags: int = 0) -> int:
+    """Mark a folder as in use. The system frees the lock when the process ends, even after a crash."""
+    path = folder / WORKSPACE_LOCK
+    fd = os.open(path, os.O_RDWR | flags | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Another process may have removed the folder just before the lock was taken.
+        if not os.path.samestat(os.fstat(fd), path.lstat()):
+            raise OSError(errno.ESTALE, "La carpeta temporal ya no existe", str(folder))
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _discard_workspace(folder: Path, lock: int) -> None:
+    if os.name == "nt":
+        os.close(lock)  # Windows cannot delete an open file.
+    shutil.rmtree(folder, ignore_errors=True)
+    if os.name != "nt":
+        os.close(lock)
+
+
+def remove_workspace(folder: Path) -> None:
+    """Delete a folder from private_workspace. Anything that cannot be deleted now goes next time."""
+    lock = _workspace_locks.pop(folder, None)
+    if lock is not None:
+        _discard_workspace(folder, lock)
+
+
+def _remove_abandoned_workspaces(parent: Path) -> None:
+    """Delete folders whose process ended without cleaning up."""
+    for folder in parent.glob(WORKSPACE_PREFIX + "[0-9a-f]" * 32):
+        with suppress(OSError):
+            info = folder.lstat()
+            if stat.S_ISDIR(info.st_mode) and (os.name != "posix" or info.st_uid == os.geteuid()):
+                _discard_workspace(folder, _lock_workspace(folder))
+
+
 def private_workspace() -> Path:
-    """Find a safe writable base and create a private directory; never chmod a user folder."""
+    """Find a safe writable base and create a private directory; never chmod a user folder.
+
+    Release it with remove_workspace.
+    """
     candidates = [os.environ.get("XDG_RUNTIME_DIR"), tempfile.gettempdir(), "/tmp", str(Path.home())]
     seen: set[Path] = set()
     for value in candidates:
@@ -105,19 +161,18 @@ def private_workspace() -> Path:
             if parent in seen:
                 continue
             seen.add(parent)
-            created = _private_child(parent, "ampc-studio-" + secrets.token_hex(16))
+            _remove_abandoned_workspaces(parent)
+            created = _private_child(parent, WORKSPACE_PREFIX + secrets.token_hex(16))
             if os.name == "posix":
                 info = created.lstat()
                 if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
                         or stat.S_IMODE(info.st_mode) != 0o700):
                     raise UnsafeDirectoryError("No se pudo garantizar la privacidad del espacio temporal.")
+            _workspace_locks[created] = _lock_workspace(created, os.O_CREAT)
             return created
         except (OSError, UnsafeDirectoryError):
             if created is not None:
-                try:
-                    created.rmdir()
-                except OSError:
-                    pass
+                shutil.rmtree(created, ignore_errors=True)
     raise UnsafeDirectoryError("No se ha encontrado una carpeta temporal privada y escribible. Comprueba el espacio disponible o la ubicación de tu carpeta personal.")
 
 

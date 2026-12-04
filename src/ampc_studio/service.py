@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from . import format6
 from .errors import CancelledError
 from .safeio import AtomicOutput, check_free_space, ensure_source_unchanged, open_source, select_output
+from .sealed import SealedReader, SealedWriter, WorkingKey
 from .trace import JobTrace
 
 PathLike = str | os.PathLike[str]
@@ -61,8 +62,12 @@ def encrypt_file(
     stage: format6.Stage = None,
     trace: JobTrace | None = None,
     cancel: Cancellation | None = None,
+    working_key: WorkingKey | None = None,
 ) -> dict[str, Any]:
-    """Encrypt a regular file and atomically publish the complete container."""
+    """Encrypt a regular file and atomically publish the complete container.
+
+    With a working key, the source is a temporary copy sealed with it.
+    """
     started = time.monotonic()
     format6.require_recovery_key(key)
     check = _cancel_check(cancel)
@@ -77,7 +82,7 @@ def encrypt_file(
     ):
         check_free_space(output.path.parent, format6.container_size_for(before.st_size))
         metadata = format6.encrypt_stream(
-            opened,
+            SealedReader(opened, working_key) if working_key else opened,
             output.file,
             key,
             total_bytes=before.st_size,
@@ -108,8 +113,12 @@ def decrypt_file(
     trace: JobTrace | None = None,
     cancel: Cancellation | None = None,
     max_plaintext_bytes: int = format6.MAX_PLAINTEXT_BYTES,
+    working_key: WorkingKey | None = None,
 ) -> dict[str, Any]:
-    """Recover a file only after the entire container has authenticated."""
+    """Recover a file only after the entire container has authenticated.
+
+    With a working key, the result is a temporary copy sealed with it.
+    """
     started = time.monotonic()
     check = _cancel_check(cancel)
     check()
@@ -122,7 +131,7 @@ def decrypt_file(
             check_free_space(output.path.parent, min(before.st_size, max_plaintext_bytes))
             metadata = format6.decrypt_stream(
                 opened,
-                output.file,
+                SealedWriter(output.file, working_key) if working_key else output.file,
                 password,
                 total_bytes=before.st_size,
                 progress=progress,

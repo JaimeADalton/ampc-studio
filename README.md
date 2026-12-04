@@ -8,10 +8,10 @@ La interfaz es local. El iniciador ejecuta la CLI o abre una sesión en el naveg
 
 | Plataforma | Paquete | Inicio |
 | --- | --- | --- |
-| Windows 11 x64 | [ZIP portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.0/AMPC_Studio_3.0.0_Windows_x64.zip) | Extrae la carpeta completa y abre `ampc-studio.exe`. En PowerShell, `.\ampc-studio.exe --help` muestra la CLI. |
-| Linux x86_64 con glibc 2.31 o posterior | [tar.gz portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.0/AMPC_Studio_3.0.0_Linux_x86_64.tar.gz) | Extrae el paquete completo y ejecuta `./iniciar-ampc.sh`. Añade `--help` para la CLI. |
+| Windows 11 x64 | [ZIP portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.0-rev2/AMPC_Studio_3.0.0_Windows_x64.zip) | Extrae la carpeta completa y abre `ampc-studio.exe`. En PowerShell, `.\ampc-studio.exe --help` muestra la CLI. |
+| Linux x86_64 con glibc 2.31 o posterior | [tar.gz portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.0-rev2/AMPC_Studio_3.0.0_Linux_x86_64.tar.gz) | Extrae el paquete completo y ejecuta `./iniciar-ampc.sh`. Añade `--help` para la CLI. |
 
-La [versión de producción 3.0.0](https://github.com/JaimeADalton/ampc-studio/releases/tag/v3.0.0) contiene los dos paquetes, las [sumas SHA-256](production/SHA256SUMS) y el [informe de validación](production/VALIDACION.txt). Ambos paquetes traen el motor C y su runtime. En Windows, usa un volumen con ACL persistentes, como NTFS, para guardar claves y resultados privados. Linux utiliza `xdg-open` para abrir el navegador de escritorio. El subcomando `gui --no-browser` imprime la dirección privada de la sesión.
+La [revisión de producción 3.0.0](https://github.com/JaimeADalton/ampc-studio/releases/tag/v3.0.0-rev2) contiene los dos paquetes, las [sumas SHA-256](production/SHA256SUMS) y el [informe de validación](production/VALIDACION.txt). Ambos paquetes traen el motor C y su runtime. En Windows, usa un volumen con ACL persistentes, como NTFS, para guardar claves y resultados privados. Linux utiliza `xdg-open` para abrir el navegador de escritorio. El subcomando `gui --no-browser` imprime la dirección privada de la sesión.
 
 **En el navegador.** Para cifrar, elige el archivo, genera su clave de recuperación y confirma la copia guardada. Descarga el archivo `.ampc` al terminar. Para recuperar o verificar, selecciona el contenedor e introduce esa misma clave. Guarda la clave por separado. Cierra la sesión desde la interfaz cuando termines.
 
@@ -486,6 +486,8 @@ El servidor entrega los archivos estáticos en `127.0.0.1`, con un puerto local 
 [`trace.py`](src/ampc_studio/trace.py) toma los bloques efectivamente producidos por el motor. Para un bloque seleccionado, reconstruye $`\Gamma_i`$, $`\delta_i`$, el alfabeto de cada una de sus 28 posiciones, la suma, la base 511, las entradas de la matriz y las dos pasadas y rotación de cada ronda. Comprueba que la reconstrucción coincida con los octetos reales antes de enviarla al navegador. Registra el prefijo trazable de hasta 10 MiB de registros codificados y conserva muestras de 128 octetos por mitad de archivo para cada estado Feistel. La posición pública de un octeto a desplazamiento físico $`p`$ del cuerpo, tras el intercambio final, es $`124+((p+h)\bmod s_B)`$. Para una coordenada que cruza $`h`$ la presentación señala las dos posiciones de inicio.
 
 La traza de cifrado puede mostrar bloques a medida que se procesan. La traza de recuperación se entrega únicamente al finalizar la comprobación completa y autenticada. El estado de la animación maneja fragmentos del archivo y claves interiores de registros en memoria, por lo que pertenece a la sesión privada. Al fallar, cancelar, limpiar o caducar el trabajo, la sesión retira esa traza. La aplicación cierra las conexiones durante el cierre y después limpia el espacio de trabajo.
+
+La aplicación cifra las copias temporales que contienen datos legibles con claves efímeras en memoria y máscaras por página derivadas con SHAKE256. Conserva un bloqueo por carpeta de trabajo y retira carpetas abandonadas al iniciar otra operación. En Linux con una tabla de conexiones disponible, el servidor solo admite conexiones de la cuenta que inició la sesión o de `root`. En WSL 1 se mantiene la autenticación por token de sesión, host y origen.
 
 ### Límites e implementación
 
