@@ -1,0 +1,3 @@
+# El contenedor usa la biblioteca estándar de Python.
+cffi==2.1.1
+pycparser==3.12

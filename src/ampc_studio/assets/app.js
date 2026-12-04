@@ -29,7 +29,7 @@
     clearing = false,
     uploadController = null,
     closed = false;
-  let clearedJobId = null;
+  let clearedJobId = null, lostPolls = 0;
   let recoveryId = "", keyRequest = null;
   const sessionEvents = token && typeof BroadcastChannel === "function"
     ? new BroadcastChannel(`${storageKey}:${token}`) : null;
@@ -74,12 +74,21 @@
     return btoa(binary);
   };
   async function request(path, options = {}) {
-    const response = await fetch(path, {
-      cache: "no-store",
-      credentials: "omit",
-      ...options,
-      headers: { "X-AMPC-Token": token, ...(options.headers || {}) },
-    });
+    let response;
+    try {
+      response = await fetch(path, {
+        cache: "no-store",
+        credentials: "omit",
+        ...options,
+        headers: { "X-AMPC-Token": token, ...(options.headers || {}) },
+      });
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+      // The browser explains this in its own language and without any detail.
+      const lost = new Error("AMPC Studio no responde. Comprueba que la aplicación sigue abierta.");
+      lost.name = "ConnectionError";
+      throw lost;
+    }
     if (!response.ok) {
       let error =
         "No se pudo completar la solicitud. Comprueba que la aplicación sigue abierta.";
@@ -149,6 +158,8 @@
     });
     $("operation-panel").setAttribute("aria-labelledby", `tab-${next}`);
     const encrypt = next === "encrypt";
+    $("academic-trace-field").hidden = next === "verify";
+    $("academic-trace").checked = false;
     $("confirmation-field").hidden = !encrypt;
     $("password-tools").hidden = !encrypt;
     $("choose-text").hidden = !encrypt;
@@ -189,7 +200,7 @@
         : "Se comprueba todo el contenido sin guardar un archivo de texto claro.";
     $("password-help").textContent = encrypt
       ? "Guarda la clave por separado y pégala en el campo de confirmación. La necesitarás para recuperar el archivo."
-      : "Introduce exactamente la credencial utilizada, incluidos espacios y mayúsculas.";
+      : "Introduce los 64 caracteres hexadecimales de la clave de recuperación.";
     hideMessage();
     updateLimits();
   }
@@ -251,8 +262,13 @@
     updateSubmit();
     return true;
   }
+  /* A finished result exists only here until it is downloaded. */
+  function mayDiscardResult() {
+    return job?.status !== "completed" || job.operation === "verify" || job.saved
+      || confirm(`No has descargado «${job.download_name}». Si continúas, se eliminará.`);
+  }
   async function chooseFile(candidate) {
-    if (!candidate || isBusy() || closed) return;
+    if (!candidate || isBusy() || closed || !mayDiscardResult()) return;
     try {
       if (job && !(await clearJob(false))) return;
       file = candidate;
@@ -376,6 +392,13 @@
     const current = job;
     if (!current || closed) return;
     try {
+      if (lostPolls) {
+        // The connection may be back.
+        await json("/api/config");
+        if (job !== current) return;
+        lostPolls = 0;
+        hideMessage();
+      }
       if (busyStates.has(current.status)) {
         const next = await json(`/api/jobs/${current.id}`);
         if (job !== current) return;
@@ -389,26 +412,36 @@
           discardResult();
           return;
         }
+        // Another tab may have downloaded it.
+        job.saved ||= state.job.saved;
       }
       clearTimeout(pollTimer);
       pollTimer = setTimeout(poll, busyStates.has(job.status) ? 300 : 2000);
     } catch (error) {
       if (job !== current) return;
-      discardResult();
       message(error.message);
+      // A short cut, such as the computer going to sleep, must not lose the job.
+      if (error.name === "ConnectionError" && ++lostPolls < 4) {
+        pollTimer = setTimeout(poll, 1000);
+        return;
+      }
+      lostPolls = 0;
+      discardResult();
     }
   }
   async function start(event) {
     event.preventDefault();
-    if ($("submit").disabled || !file || downloading || closed) return;
+    if ($("submit").disabled || !file || downloading || closed || !mayDiscardResult()) return;
     hideMessage();
     try {
       let header = encodeOptions({
         filename: file.name,
         operation,
+        academic_trace: operation !== "verify" && $("academic-trace").checked,
         ...(operation === "encrypt" ? { key_id: recoveryId } : { password: $("password").value }),
       });
       if (job && !(await clearJob(false))) return;
+      $("academic-trace").checked = false;
       uploading = true;
       uploadController = new AbortController();
       $("form-fields").disabled = true;
@@ -450,10 +483,10 @@
       uploading = false;
       uploadController = null;
       if (closed) return;
-      if (error.name !== "AbortError") {
-        message(error.message);
-        $("job-panel").hidden = true;
-      }
+      $("job-panel").hidden = true;
+      if (error.name === "ConnectionError")
+        message("No se pudo enviar el archivo. Comprueba que AMPC Studio sigue abierto y que el archivo no ha cambiado, y vuelve a elegirlo.");
+      else if (error.name !== "AbortError") message(error.message);
       $("form-fields").disabled = false;
       document.querySelectorAll(".tab").forEach((tab) => {
         tab.disabled = false;
@@ -513,6 +546,7 @@
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
+      job.saved = true;
       setTimeout(() => {
         if (downloadUrls.delete(objectUrl)) URL.revokeObjectURL(objectUrl);
       }, 30000);
@@ -526,9 +560,19 @@
     }
   }
   $("choose-file").addEventListener("click", () => $("file-input").click());
-  $("file-input").addEventListener("change", () =>
-    chooseFile($("file-input").files[0]),
-  );
+  $("file-input").addEventListener("change", () => {
+    const [candidate] = $("file-input").files;
+    // Otherwise choosing the same file again later would go unnoticed.
+    $("file-input").value = "";
+    chooseFile(candidate);
+  });
+  // A file dropped outside the box would replace this page.
+  for (const name of ["dragover", "drop"])
+    window.addEventListener(name, (event) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    });
   for (const name of ["dragenter", "dragover"])
     $("drop-zone").addEventListener(name, (event) => {
       event.preventDefault();

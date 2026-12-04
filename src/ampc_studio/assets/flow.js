@@ -29,6 +29,8 @@
   let index = 0, time = 0, speed = 0, playing = false, stopAt = Infinity;
   let live = false, clock = 0, pace = 0, fetched = 0;
   let loading = false, ticket = 0, last = 0, looping = false;
+  // `held` is the slider under the pointer. `film` keeps the place in the film during the live view.
+  let held = null, film = null;
   let W = 1200, H = 700, narrow = false;
 
   // Values and easing
@@ -1046,6 +1048,7 @@
     try {
       if (!number) {
         index = 0;
+        loading = false;
         show(Object.fromEntries(["salt", "nonce", "diversifier"].map((key) => [key, bytes(job.trace[key])])), opening);
         return;
       }
@@ -1054,17 +1057,27 @@
       if (mine !== ticket || job?.id !== id) return;
       const same = index === number, next = decode(raw);
       index = number;
+      loading = false;
       if (live) data = next;
       else show(next, next.inverse ? decrypting : encrypting, same ? time : 0);
       labelBlock();
+      // While this block was on its way, the job may have advanced or the slider may have moved.
+      if (live && !playing && moment()[0] !== index) load(moment()[0]);
+      else refresh();
     } catch (error) {
       if (mine !== ticket) return;
-      playing = false;
+      loading = playing = false;
+      labelBlock();
       render();
       setText("film-caption", error.message);
     } finally {
       if (mine === ticket) loading = false;
     }
+  }
+
+  /* The whole-file rounds and the seals come long after the block itself. */
+  function refresh() {
+    if (index && !loading && data.mix && (data.mix.length <= job.trace.mixed || (job.status === "completed" && !data.seals.length))) load(index);
   }
 
   // Film
@@ -1096,8 +1109,10 @@
   }
   function seek(value) {
     if (live) clock = value;
-    else time = value;
-    stopAt = Infinity;
+    else {
+      time = value;
+      stopAt = Infinity;
+    }
     render();
   }
   /* Plays one operation and stops when it is complete. */
@@ -1140,17 +1155,33 @@
     setText("film-live", on ? "Ver paso a paso" : "Ver en tiempo real");
     labelPace();
   }
+  /* Starts again from the first block, slowly enough to last at least a second. */
+  function replay() {
+    clock = 0;
+    const visible = PACES.findIndex((factor, n) => n >= pace && engineSeconds() * factor >= 1);
+    pace = visible < 0 ? PACES.length - 1 : visible;
+    labelPace();
+  }
   function setLive(on) {
     if (on) {
-      // Follow the engine while it works. Afterwards, replay it slowly enough to last.
-      clock = finished() ? 0 : engineSeconds();
-      const visible = PACES.findIndex((factor) => engineSeconds() * factor >= 1);
-      pace = !finished() ? 0 : visible < 0 ? PACES.length - 1 : visible;
+      film = { data, index, playing };
+      pace = 0;
+      // Follow the engine while it works.
+      if (finished()) replay();
+      else clock = engineSeconds();
+      chooseView(true);
+      load(moment()[0]);
+      play(true);
+      return;
     }
-    chooseView(on);
-    if (!on) time = 0;
-    load(on ? moment()[0] : index);
-    play(true);
+    // Back to the same moment of the film. A block still on its way belongs to the live view.
+    ticket++;
+    loading = false;
+    ({ data, index } = film);
+    chooseView(false);
+    labelBlock();
+    play(film.playing);
+    refresh();
   }
 
   // Both views
@@ -1158,12 +1189,14 @@
     const total = available(), slider = $("film-block");
     slider.max = String(total);
     slider.disabled = !total;
-    if (document.activeElement !== slider) slider.value = String(index);
+    // While it is being dragged, the label names the block that will be loaded.
+    const chosen = held === slider ? Number(slider.value) : index;
+    if (held !== slider && !loading) slider.value = String(index);
     const start = data?.source_offset, where = !job.trace_available
       ? "Bloques disponibles al verificar el archivo completo"
-      : !index ? "Inicio" : `Bloque ${index.toLocaleString("es")} de ${total.toLocaleString("es")}`;
+      : !chosen ? "Inicio" : `Bloque ${chosen.toLocaleString("es")} de ${total.toLocaleString("es")}`;
     const end = data?.manifest ? 0 : Math.min(start + 28, data?.record_end);
-    setText("film-block-output", where + (index && data?.manifest ? " · manifiesto final" : index && end > 0 ? ` · bytes ${Math.max(0, start).toLocaleString("es")} a ${(end - 1).toLocaleString("es")} del archivo` : ""));
+    setText("film-block-output", where + (chosen !== index ? "" : index && data?.manifest ? " · manifiesto final" : index && end > 0 ? ` · bytes ${Math.max(0, start).toLocaleString("es")} a ${(end - 1).toLocaleString("es")} del archivo` : ""));
     slider.setAttribute("aria-valuetext", where);
   }
   function render() {
@@ -1203,12 +1236,13 @@
   }
   function frame(now) {
     if (!playing || !job) { looping = false; return; }
-    const elapsed = Math.min(100, now - last) / 1000;
+    // The picture waits while the time slider is held.
+    const waiting = held === $("film-time"), elapsed = waiting ? 0 : Math.min(100, now - last) / 1000;
     last = now;
     if (live) {
       clock = Math.min(engineSeconds(), clock + elapsed / PACES[pace]);
       const [number] = moment();
-      if (clock >= engineSeconds() && finished() && number === index) playing = false;
+      if (clock >= engineSeconds() && finished() && number === index && !waiting) playing = false;
       // Each request costs the engine some time, so there are at most eight per second.
       if (number !== index && !loading && now - fetched > 120) load(number);
     } else {
@@ -1216,15 +1250,16 @@
       if (time >= stopAt) {
         playing = false;
         stopAt = Infinity;
-      } else if (time >= length()) {
+      } else if (time >= length() && !waiting) {
         // After the keys comes one block, and the film ends with it.
         if (index) playing = false;
         else if (!loading && available() >= featured()) load(featured());
         else if (finished() && !loading) playing = false;
       }
     }
-    render();
+    // Asked for first, so that an error while drawing cannot stop the animation for good.
     requestAnimationFrame(frame);
+    render();
   }
   function play(on) {
     playing = on;
@@ -1237,7 +1272,7 @@
   }
 
   $("film-play").addEventListener("click", () => {
-    if (!playing && live && clock >= engineSeconds()) clock = 0;
+    if (!playing && live && finished() && clock >= engineSeconds()) replay();
     if (!playing && !live && index && time >= length()) time = 0;
     stopAt = Infinity;
     play(!playing);
@@ -1253,12 +1288,16 @@
   });
   $("film-time").addEventListener("input", (event) => {
     seek((event.target.value / 1000) * (live ? engineSeconds() : length()));
-    if (live) load(moment()[0]);
+    if (live && !loading) load(moment()[0]);
   });
+  for (const id of ["film-time", "film-block"]) $(id).addEventListener("pointerdown", () => { held = $(id); });
+  for (const name of ["pointerup", "pointercancel"]) addEventListener(name, () => { held = null; });
+  $("film-block").addEventListener("input", () => { if (held) labelBlock(); });
   $("film-block").addEventListener("change", (event) => {
     const number = Number(event.target.value);
     if (live && number) clock = startOf(number);
     if (!live || number) load(number);
+    else labelBlock();
   });
   $("film-full").addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen()));
   document.addEventListener("fullscreenchange", () => {
@@ -1271,7 +1310,7 @@
     if (!next?.trace) {
       // The canvas and the decoded block hold file contents: drop both.
       ticket++;
-      job = data = null;
+      job = data = film = null;
       scenes = steps = [];
       playing = loading = false;
       chooseView(false);
@@ -1299,8 +1338,7 @@
       if (!over) panel.scrollIntoView({ block: "start", behavior: motion.matches ? "auto" : "smooth" });
     } else {
       labelBlock();
-      // The whole-file rounds and the seals come long after the block itself.
-      if (index && !loading && data.mix && (data.mix.length <= job.trace.mixed || (job.status === "completed" && !data.seals.length))) load(index);
+      refresh();
     }
   }
 

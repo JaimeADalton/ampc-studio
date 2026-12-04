@@ -166,7 +166,7 @@ def _coordinate_length(payload: int) -> int:
     return ((INNER.size + payload + BLOCK_BYTES - 1) // BLOCK_BYTES) * 32
 
 
-def _read_exact(source: BinaryIO, count: int) -> bytes:
+def _read_exact(source: ByteSource, count: int) -> bytes:
     result = bytearray()
     while len(result) < count:
         remaining = count - len(result)
@@ -265,7 +265,7 @@ def _working_file(required: int) -> Iterator[BinaryIO]:
         remove_workspace(directory)
 
 
-def _blocks(source: BinaryIO, size: int, cancel_check: CancelCheck) -> Iterator[bytes]:
+def _blocks(source: ByteSource, size: int, cancel_check: CancelCheck) -> Iterator[bytes]:
     for _, count in wide.slices(size):
         _check(cancel_check)
         yield _read_exact(source, count)
@@ -374,7 +374,7 @@ def _result(info: HeaderInfo, input_bytes: int, output_bytes: int, records: int)
 
 
 def _read_envelope(
-    source: BinaryIO, work: BinaryIO, snapshot: BinaryIO | None, size: int,
+    source: BinaryIO, work: BinaryIO, snapshot: ByteSink | None, size: int,
     envelope: hmac.HMAC, cancel_check: CancelCheck,
 ) -> bytes:
     # Place the logical first half at the higher offset so the inverse ends at offset zero.
@@ -454,11 +454,20 @@ def decrypt_stream(
         )
         if stage:
             stage("authenticate_content", None)
-        encoded = source if seekable else snapshot
+        encoded = source if snapshot is None else snapshot
         encoded.seek(start)
         content.update(prefix)
+        # A seekable caller owns the source and may change Y between passes.
+        # Bind the reread to the very envelope that supplied the decoded records.
+        reread = _envelope_mac(keys.envelope, prefix) if snapshot is None else None
         for block in _blocks(encoded, size, cancel_check):
             content.update(block)
+            if reread is not None:
+                reread.update(block)
+        if reread is not None:
+            reread.update(tag)
+            if not hmac.compare_digest(reread.digest(), envelope.digest()):
+                raise AuthenticationError(AUTH_ERROR)
         content.update(LENGTH.pack(total))
         if not hmac.compare_digest(content.digest(), tag):
             raise AuthenticationError(AUTH_ERROR)

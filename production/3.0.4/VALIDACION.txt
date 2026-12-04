@@ -1,0 +1,7 @@
+AMPC Studio 3.0.4 para Windows x64 y Linux x86-64
+
+El adaptador del núcleo normaliza los búferes y comprueba su longitud antes de invocar el motor Python o C. El formato de archivo es AMPCPRO6.
+
+La validación de ingeniería registró 200 pruebas distintas aprobadas entre plataformas y motores, y 31 comprobaciones por paquete extraído. Ambos paquetes autenticaron el vector de 652 octetos y recuperaron los cinco octetos originales. Los paquetes se distribuyen sin firma digital. SHA256SUMS identifica las dos descargas verificadas.
+
+Sigue abierta la cota computacional concreta de HMAC en los juegos de seguridad analizados.

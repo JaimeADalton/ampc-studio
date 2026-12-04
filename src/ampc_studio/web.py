@@ -137,8 +137,11 @@ def _options(encoded: str | None) -> dict:
         raise RequestError(400, "Operación no admitida.")
     filename = _text(data.get("filename"), "nombre de archivo", 1024)
     credential = "key_id" if operation == "encrypt" else "password"
-    if data.keys() - {"operation", "filename", credential}:
+    if data.keys() - {"operation", "filename", credential, "academic_trace"}:
         raise RequestError(400, "La operación contiene campos no admitidos.")
+    academic_trace = data.get("academic_trace", False)
+    if type(academic_trace) is not bool or (academic_trace and operation == "verify"):
+        raise RequestError(400, "La traza académica solo está disponible al cifrar o descifrar.")
     if not filename:
         raise RequestError(400, "Selecciona un archivo.")
     secret = _text(data.get(credential, ""), "clave de recuperación" if operation == "encrypt" else "contraseña")
@@ -147,7 +150,8 @@ def _options(encoded: str | None) -> dict:
             raise RequestError(400, "Genera y guarda la clave de recuperación antes de cifrar.")
     elif not secret:
         raise RequestError(400, "Introduce la contraseña o la clave de recuperación.")
-    return {"operation": operation, "filename": _safe_name(filename), credential: secret}
+    return {"operation": operation, "filename": _safe_name(filename), credential: secret,
+            "academic_trace": academic_trace}
 
 
 @dataclass
@@ -169,6 +173,7 @@ class Job:
     thread: threading.Thread | None = None
     last_access: float = field(default_factory=time.monotonic)
     downloads: int = 0
+    saved: bool = False
     started_at: float | None = None
     phase: str = "upload"
     phase_record: int | None = None
@@ -195,7 +200,7 @@ class Job:
                 "trace": self.trace.summary(reveal=trace_available) if self.trace else None,
                 "trace_available": trace_available,
                 "total_bytes": self.total_bytes, "input_bytes": self.input_bytes,
-                "error": self.error, "result": self.result,
+                "error": self.error, "result": self.result, "saved": self.saved,
                 "download_name": self.download_name if self.status == "completed" and self.operation != "verify" else None}
 
 
@@ -246,7 +251,7 @@ class ApplicationState:
             )
             job = Job(secrets.token_hex(12), options["operation"], filename, directory,
                       directory / "input.bin", directory / "output.bin", size, download, total_bytes=size,
-                      trace=None if options["operation"] == "verify" else JobTrace())
+                      trace=JobTrace() if options.get("academic_trace") and options["operation"] != "verify" else None)
             if job.operation == "encrypt" and pending is not None:
                 options["recovery_key"] = pending[1]
                 self.pending_key = None
@@ -272,6 +277,7 @@ class ApplicationState:
             if job.status in BUSY or job.downloads:
                 raise RequestError(409, "Espera a que termine la operación o la descarga antes de limpiar.")
             shutil.rmtree(job.directory, ignore_errors=False) if job.directory.exists() else None
+            job.trace = None
             self.job = None
 
     def expire(self) -> None:
@@ -369,6 +375,10 @@ class ApplicationState:
             thread = self.job.thread if self.job else None
         if thread is not None:
             thread.join()
+        with self.lock:
+            if self.job is not None:
+                self.job.trace = None
+                self.job = None
         remove_workspace(self.workspace)
 
 
@@ -628,6 +638,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _upload(self):
         size = self._length()
+        try:
+            job, options = self._admit(size)
+        except RequestError:
+            # The browser shows the reason only if its whole upload has been read.
+            while size and (part := self.rfile.read(min(size, CHUNK_BYTES))):
+                size -= len(part)
+            raise
+        self._receive(job, options, size)
+
+    def _admit(self, size: int) -> tuple[Job, dict]:
         options = _options(self.headers.get("X-AMPC-Options"))
         if options["operation"] == "encrypt":
             required = size + 2 * container_size_for(size)
@@ -641,9 +661,11 @@ class Handler(BaseHTTPRequestHandler):
             check_free_space(self.server.state.workspace, required)
         except ResourceLimitError as exc:
             raise RequestError(507, str(exc)) from exc
-        job = self.server.state.reserve(options, size)
+        return self.server.state.reserve(options, size), options
+
+    def _receive(self, job: Job, options: dict, size: int):
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 from ._winio import open_private_output
 
                 descriptor = open_private_output(job.source)
@@ -652,7 +674,7 @@ class Handler(BaseHTTPRequestHandler):
                     job.source, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600,
                 )
             try:
-                if os.name == "nt":
+                if sys.platform == "win32":
                     from ._winio import require_persistent_acl
 
                     require_persistent_acl(descriptor)
@@ -706,6 +728,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._headers(200, "application/octet-stream", file_info.st_size, {"Content-Disposition": disposition})
                 result = SealedReader(source, job.working_key) if job.operation == "decrypt" else source
                 shutil.copyfileobj(result, self.wfile, length=CHUNK_BYTES)
+                job.saved = True
         finally:
             with self.server.state.lock:
                 job.downloads -= 1

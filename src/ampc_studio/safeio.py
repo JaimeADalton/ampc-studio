@@ -26,7 +26,7 @@ def validate_directory(info: os.stat_result, path: Path) -> None:
     """A writable directory must be owned by this account/root and safe from peers."""
     if not stat.S_ISDIR(info.st_mode):
         raise UnsafeDirectoryError(f"La ubicación «{path}» no es una carpeta.")
-    if os.name == "posix" and (
+    if sys.platform != "win32" and (
         info.st_uid not in (0, os.geteuid()) or
         (info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX)
     ):
@@ -39,6 +39,8 @@ def validate_directory(info: os.stat_result, path: Path) -> None:
 
 def _trusted_directory_fd(path: Path) -> int:
     """Walk a resolved absolute directory from its root, validating each fd."""
+    if sys.platform == "win32":
+        raise NotImplementedError("La apertura de carpetas por descriptor requiere POSIX.")
     flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     current = Path(path.anchor)
     fd = os.open(current, flags)
@@ -61,7 +63,7 @@ def inspect_directory(path: Path) -> Path:
     resolved = path.expanduser().resolve(strict=True)
     # A private child inside an untrusted writable ancestor can still be
     # renamed or replaced. Apply the same trust policy to the resolved chain.
-    if os.name == "posix":
+    if sys.platform != "win32":
         fd = _trusted_directory_fd(resolved)
         os.close(fd)
     else:
@@ -76,7 +78,7 @@ def _private_child(parent: Path, name: str) -> Path:
     candidate = parent / name
     candidate.mkdir(mode=0o700)
     try:
-        if os.name == "posix":
+        if sys.platform != "win32":
             fd = os.open(candidate, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
             try:
                 info = os.fstat(fd)
@@ -87,10 +89,8 @@ def _private_child(parent: Path, name: str) -> Path:
                 os.close(fd)
         return candidate
     except BaseException:
-        try:
+        with suppress(OSError):
             candidate.rmdir()
-        except OSError:
-            pass
         raise
 
 
@@ -122,10 +122,10 @@ def _lock_workspace(folder: Path, flags: int = 0) -> int:
 
 
 def _discard_workspace(folder: Path, lock: int) -> None:
-    if os.name == "nt":
+    if sys.platform == "win32":
         os.close(lock)  # Windows cannot delete an open file.
     shutil.rmtree(folder, ignore_errors=True)
-    if os.name != "nt":
+    if sys.platform != "win32":
         os.close(lock)
 
 
@@ -141,7 +141,7 @@ def _remove_abandoned_workspaces(parent: Path) -> None:
     for folder in parent.glob(WORKSPACE_PREFIX + "[0-9a-f]" * 32):
         with suppress(OSError):
             info = folder.lstat()
-            if stat.S_ISDIR(info.st_mode) and (os.name != "posix" or info.st_uid == os.geteuid()):
+            if stat.S_ISDIR(info.st_mode) and (sys.platform == "win32" or info.st_uid == os.geteuid()):
                 _discard_workspace(folder, _lock_workspace(folder))
 
 
@@ -163,7 +163,7 @@ def private_workspace() -> Path:
             seen.add(parent)
             _remove_abandoned_workspaces(parent)
             created = _private_child(parent, WORKSPACE_PREFIX + secrets.token_hex(16))
-            if os.name == "posix":
+            if sys.platform != "win32":
                 info = created.lstat()
                 if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
                         or stat.S_IMODE(info.st_mode) != 0o700):
@@ -191,7 +191,7 @@ def private_results() -> Path:
             info = candidate.lstat()
             if not stat.S_ISDIR(info.st_mode):
                 continue
-            if os.name == "posix" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+            if sys.platform != "win32" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
                 continue
             return inspect_directory(candidate)
         except (OSError, UnsafeDirectoryError):
@@ -215,7 +215,7 @@ def select_output(source: str | os.PathLike[str], destination: str | os.PathLike
     """Default names and explicit opt-in fallback; never silently replace a file."""
     original = Path(source).expanduser().absolute()
     implicit = destination is None
-    if implicit:
+    if destination is None:
         name = original.name + ".ampc" if encrypting else (
             original.name[:-5] if original.name.lower().endswith(".ampc") and len(original.name) > 5
             else original.name + ".recuperado")
@@ -228,7 +228,7 @@ def select_output(source: str | os.PathLike[str], destination: str | os.PathLike
     try:
         parent = inspect_directory(target.parent)
         target = parent / target.name
-    except (OSError, UnsafeDirectoryError) as exc:
+    except (OSError, UnsafeDirectoryError):
         if not (implicit or safe_location):
             raise
         target = private_results() / target.name
@@ -344,7 +344,7 @@ class AtomicOutput:
             raise ValidationError("La escritura ya se ha iniciado.")
         fd: int | None = None
         try:
-            if os.name == "posix":
+            if sys.platform != "win32":
                 self._dirfd = _trusted_directory_fd(self.path.parent)
                 parent = os.fstat(self._dirfd)
                 validate_directory(parent, self.path.parent)
@@ -367,7 +367,7 @@ class AtomicOutput:
                 try:
                     if self._dirfd is not None:
                         fd = os.open(name, flags, 0o600, dir_fd=self._dirfd)
-                    elif os.name == "nt":
+                    elif sys.platform == "win32":
                         from ._winio import open_private_output
 
                         fd = open_private_output(self.path.parent / name)
@@ -381,11 +381,11 @@ class AtomicOutput:
             self._temporary = name
             info = os.fstat(fd)
             self._identity = (info.st_dev, info.st_ino)
-            if os.name == "posix":
+            if sys.platform != "win32":
                 # A restrictive umask may remove owner access as well. Set the
                 # intended private permissions on the descriptor we created.
                 os.fchmod(fd, 0o600)
-            elif os.name == "nt":
+            elif sys.platform == "win32":
                 from ._winio import require_persistent_acl
 
                 require_persistent_acl(fd)
@@ -417,6 +417,8 @@ class AtomicOutput:
         ):
             raise ValidationError("El archivo temporal cambió inesperadamente.")
         if self._parent_identity is not None:
+            if self._dirfd is None:
+                raise ValidationError("Falta el descriptor de la carpeta de destino.")
             parent = os.fstat(self._dirfd)
             validate_directory(parent, self.path.parent)
             visible_fd = _trusted_directory_fd(self.path.parent)

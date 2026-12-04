@@ -316,7 +316,7 @@ AMPC_EXPORT int ampc_transform(const uint8_t *input, size_t input_len,
     int status = 3;
     HMACState key_state;
     hmac_init(&key_state, key, 32);
-    uint8_t domain[32], seed[32], material[104], coordinate[32], stored[32], alphabet[8], pass_index;
+    uint8_t domain[32], seed[32], material[3 * 32], coordinate[32], stored[32], alphabet[8], pass_index;
     uint16_t digits[32];
     BN_CTX *ctx = BN_CTX_new();
     if (!ctx) goto cleanup_no_context;
@@ -329,7 +329,7 @@ AMPC_EXPORT int ampc_transform(const uint8_t *input, size_t input_len,
         uint64_t index = first + j;
         block_domain(&key_state, nonce, diversifier, chain, index, (unsigned)mode, domain);
         matrix_seed(&key_state, domain, chain, index, (unsigned)mode, seed);
-        if (!expand(seed, (const uint8_t *)"implicit-matrix", 15, material, 104)) goto cleanup;
+        if (!expand(seed, (const uint8_t *)"implicit-matrix", 15, material, sizeof(material))) goto cleanup;
         material[31] |= 1;
         if (!BN_bin2bn(material, 32, aa) || !BN_bin2bn(material+32, 32, bb) || !BN_bin2bn(material+64, 32, cc)) goto cleanup;
         if (!BN_mod_mul(bc, bb, cc, modulus, ctx)) goto cleanup;

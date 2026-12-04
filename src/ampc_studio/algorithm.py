@@ -201,7 +201,7 @@ def _matrix_fixed_entries(seed: bytes, out_bytes: int) -> tuple[int, int, int, i
     if out_bytes < 1:
         raise ValueError("out_bytes inválido")
     modulus = 1 << (8 * out_bytes)
-    material = _hkdf_expand_like(seed, b"implicit-matrix", out_bytes * 3 + 8)
+    material = _hkdf_expand_like(seed, b"implicit-matrix", out_bytes * 3)
     a = int.from_bytes(material[:out_bytes], "big") | 1
     b = int.from_bytes(material[out_bytes : 2 * out_bytes], "big")
     c = int.from_bytes(material[2 * out_bytes : 3 * out_bytes], "big")
@@ -498,18 +498,22 @@ def _validate(
         if not isinstance(value, (bytes, bytearray, memoryview)):
             raise ValidationError(f"{label}: se requieren bytes.")
         try:
-            size = value.nbytes if isinstance(value, memoryview) else len(value)
-            if size > maximum:
-                if label == "datos":
-                    raise ResourceLimitError(
-                        "El fragmento AMPC supera el presupuesto de 16 MiB originales."
-                    )
-                raise ValidationError(
-                    "Longitud de clave, nonce o diversificador incorrecta."
-                )
-            converted.append(bytes(value))
-        except (ValueError, BufferError) as exc:
+            if type(value) is bytes:
+                if len(value) <= maximum:
+                    converted.append(value)
+                    continue
+            else:
+                with memoryview(value) as view:
+                    if view.nbytes <= maximum:
+                        converted.append(view.tobytes())
+                        continue
+        except (TypeError, ValueError, BufferError) as exc:
             raise ValidationError("La vista de memoria no es válida.") from exc
+        if label == "datos":
+            raise ResourceLimitError(
+                "El fragmento AMPC supera el presupuesto de 16 MiB originales."
+            )
+        raise ValidationError("Longitud de clave, nonce o diversificador incorrecta.")
     data, key, nonce, diversifier = converted
     # Recheck the owned copies before passing lengths/pointers to C.
     if len(data) > limit:

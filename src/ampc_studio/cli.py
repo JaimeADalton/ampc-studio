@@ -103,7 +103,7 @@ def _read_password_file(value: str) -> bytes:
             raise ValidationError("El archivo de contraseña debe ser regular.")
         if os.name == "posix" and info.st_mode & 0o077:
             raise ValidationError("El archivo de contraseña debe ser privado: utiliza chmod 600.")
-        if os.name == "nt":
+        if sys.platform == "win32":
             from ._winio import require_private_password_file
 
             require_private_password_file(fd)
@@ -305,7 +305,7 @@ def main(argv=None) -> int:
     except (ValidationError, FormatError) as exc:
         error, code = str(exc), 2
     except OSError as exc:
-        messages = {errno.ENOSPC: "No hay espacio suficiente para guardar el resultado.",
+        messages: dict[int | None, str] = {errno.ENOSPC: "No hay espacio suficiente para guardar el resultado.",
                     errno.EACCES: "No tienes permiso para acceder a esta ubicación.",
                     errno.EPERM: "El sistema no permite acceder a esta ubicación.",
                     errno.ENOENT: "El archivo o la carpeta indicada no existe.",

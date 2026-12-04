@@ -1,4 +1,4 @@
-"""Unit tests and C/Python parity checks for the AMPC core."""
+"""New verification of the reconstructed core, independent of historical logs."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ except ImportError:
 
 class AlgorithmTests(unittest.TestCase):
     def setUp(self):
-        self.assertIsNotNone(a, "The algorithm module must exist")
+        self.assertIsNotNone(a, "The reconstructed algorithm module must exist")
         self.key = bytes(range(32))
         self.nonce = bytes(range(16))
         self.diversifier = bytes(range(32, 64))
@@ -107,12 +107,15 @@ class AlgorithmTests(unittest.TestCase):
                 bytes(28), self.key, self.nonce, self.diversifier, cancel_check=stop
             )
 
-    def test_python_native_differential(self):
+    def test_python_native_differential_current_reconstruction(self):
+        if a._native is None:
+            self.skipTest("La prueba diferencial requiere el acelerador C")
         rng = random.Random(843721)
         for mode in (1, 2):
             size = 28 if mode == 1 else 32
             for rounds in (4, 12, 64):
-                for count in (1, 3, 65):
+                counts = (1, 3, 63, 64, 65) if rounds == 4 else (1, 3, 65)
+                for count in counts:
                     with self.subTest(mode=mode, rounds=rounds, count=count):
                         key, nonce, div = (
                             rng.randbytes(32),
@@ -123,18 +126,38 @@ class AlgorithmTests(unittest.TestCase):
                         expected = a.encrypt_inner_python(
                             plain, key, nonce, div, mode, rounds
                         )
-                        actual = a.encrypt_inner(plain, key, nonce, div, mode, rounds)
-                        self.assertEqual(actual, expected)
-                        self.assertEqual(
-                            a.decrypt_inner(actual, key, nonce, div, mode, rounds),
-                            plain,
-                        )
+                        with patch.object(a._native, "ampc_transform", wraps=a._native.ampc_transform) as abi:
+                            actual = a.encrypt_inner(plain, key, nonce, div, mode, rounds)
+                            self.assertEqual(actual, expected)
+                            self.assertEqual(a.decrypt_inner(actual, key, nonce, div, mode, rounds), plain)
+                        calls = [(call.args[9], call.args[10], call.args[1]) for call in abi.call_args_list]
+                        self.assertEqual(calls, [
+                            (inverse, first, min(64, count - first) * (32 if inverse else size))
+                            for inverse in (0, 1) for first in range(0, count, 64)
+                        ])
                         self.assertEqual(
                             a.decrypt_inner_python(
                                 actual, key, nonce, div, mode, rounds
                             ),
                             plain,
                         )
+
+    def test_validate_returns_owned_builtin_bytes(self):
+        class TaggedBytes(bytes):
+            def __bytes__(self):
+                return self
+
+        tagged = TaggedBytes(self.key)
+        source = memoryview(bytearray(range(56)))[::2]
+        data, key, nonce, diversifier = a._validate(
+            source, tagged, self.nonce, self.diversifier, 1, 4
+        )
+        self.assertIs(type(key), bytes)
+        self.assertEqual(key, self.key)
+        self.assertEqual(data, bytes(range(0, 56, 2)))
+        self.assertIs(type(data), bytes)
+        self.assertIs(nonce, self.nonce)
+        self.assertIs(diversifier, self.diversifier)
 
     def test_memoryviews_use_actual_byte_counts(self):
         plain = memoryview(array("I", range(7)))

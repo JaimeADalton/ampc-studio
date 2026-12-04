@@ -5,10 +5,14 @@ from __future__ import annotations
 import ctypes
 import msvcrt
 import os
+import sys
 from ctypes import wintypes as w
 from pathlib import Path
 
 from .errors import UnsafeDirectoryError, ValidationError
+
+if sys.platform != "win32":
+    raise ImportError("Los controles de ACL de este módulo requieren Windows.")
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 security = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -98,7 +102,10 @@ def _sid_text(sid) -> str:
     if not sid_string(sid, ctypes.byref(text)):
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        return text.value
+        value = text.value
+        if value is None:
+            raise UnsafeDirectoryError("Windows devolvió un identificador de seguridad vacío.")
+        return value
     finally:
         local_free(ctypes.cast(text, w.HLOCAL))
 
@@ -181,10 +188,13 @@ def require_private_password_file(fd: int) -> None:
             ace = w.LPVOID()
             if not get_ace(dacl, index, ctypes.byref(ace)):
                 raise ctypes.WinError(ctypes.get_last_error())
-            header = AceHeader.from_address(ace.value)
+            address = ace.value
+            if address is None:
+                raise ValidationError(error)
+            header = AceHeader.from_address(address)
             if header.flags & INHERIT_ONLY_ACE or header.type == ACCESS_DENIED_ACE_TYPE:
                 continue
-            if header.type != ACCESS_ALLOWED_ACE_TYPE or _sid_text(ace.value + AccessAllowedAce.sid_start.offset) not in trusted:
+            if header.type != ACCESS_ALLOWED_ACE_TYPE or _sid_text(address + AccessAllowedAce.sid_start.offset) not in trusted:
                 raise ValidationError(error)
     finally:
         local_free(descriptor)

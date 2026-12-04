@@ -1,6 +1,6 @@
 """Encryption for temporary copies, with a key that exists only in this process.
 
-After a crash or a power cut, nobody can read what was left on the disk.
+The mask limits plaintext retained in the application's private staging files.
 """
 
 from __future__ import annotations
@@ -52,6 +52,9 @@ class SealedWriter:
     def write(self, data: bytes | bytearray | memoryview) -> int:
         sealed = memoryview(self._key.apply(self._position, data))
         while sealed:
-            sealed = sealed[self._file.write(sealed):]
-        self._position += len(data)
+            written = self._file.write(sealed)
+            if type(written) is not int or not 0 < written <= len(sealed):
+                raise OSError("No se pudo completar la escritura del temporal privado.")
+            self._position += written
+            sealed = sealed[written:]
         return len(data)

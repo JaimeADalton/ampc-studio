@@ -93,9 +93,9 @@ def encrypt_file(
             max_plaintext_bytes=format6.MAX_PLAINTEXT_BYTES,
         )
         ensure_source_unchanged(opened, before)
-        check()
         if stage:
             stage("publish", None)
+        check()
         output.commit()
         metadata["destination"] = str(output.path)
         return _result(metadata, "encrypt", started, warnings + output.warnings)
@@ -124,29 +124,28 @@ def decrypt_file(
     check()
     destination, overwrite, warnings = select_output(source, destination, encrypting=False,
                                                      overwrite=overwrite, safe_location=safe_location)
-    with open_source(source, max_bytes=format6.MAX_CONTAINER_BYTES) as (opened, before):
-        with AtomicOutput(
-            destination, source=source, source_identity=(before.st_dev, before.st_ino), overwrite=overwrite
-        ) as output:
-            check_free_space(output.path.parent, min(before.st_size, max_plaintext_bytes))
-            metadata = format6.decrypt_stream(
-                opened,
-                SealedWriter(output.file, working_key) if working_key else output.file,
-                password,
-                total_bytes=before.st_size,
-                progress=progress,
-                stage=stage,
-                trace=trace,
-                cancel_check=check,
-                max_plaintext_bytes=max_plaintext_bytes,
-            )
-            ensure_source_unchanged(opened, before)
-            check()
-            if stage:
-                stage("publish", None)
-            output.commit()
-            metadata["destination"] = str(output.path)
-            return _result(metadata, "decrypt", started, warnings + output.warnings)
+    with open_source(source, max_bytes=format6.MAX_CONTAINER_BYTES) as (opened, before), AtomicOutput(
+        destination, source=source, source_identity=(before.st_dev, before.st_ino), overwrite=overwrite
+    ) as output:
+        check_free_space(output.path.parent, min(before.st_size, max_plaintext_bytes))
+        metadata = format6.decrypt_stream(
+            opened,
+            SealedWriter(output.file, working_key) if working_key else output.file,
+            password,
+            total_bytes=before.st_size,
+            progress=progress,
+            stage=stage,
+            trace=trace,
+            cancel_check=check,
+            max_plaintext_bytes=max_plaintext_bytes,
+        )
+        ensure_source_unchanged(opened, before)
+        if stage:
+            stage("publish", None)
+        check()
+        output.commit()
+        metadata["destination"] = str(output.path)
+        return _result(metadata, "decrypt", started, warnings + output.warnings)
 
 
 def verify_file(

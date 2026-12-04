@@ -1,6 +1,4 @@
-# AMPC Studio
-
-La distribución de producción para Windows y Linux es **3.0.2**. Esta carpeta de fuentes y la especificación académica corresponden a la revisión 3.0.0.
+# AMPC Studio 3.0.4
 
 Especificación académica de **AMPCPRO6** (Algoritmo Matricial de Permutación Criptográfica, formato protegido versión 6), un contenedor de cifrado autenticado de archivos. El núcleo **AMPC** permuta un alfabeto de 256 símbolos en cada posición, forma un determinante a partir de la suma íntegra de índices y almacena una coordenada de una matriz modular de $`2\times2`$. Cada coordenada pasa por doce rondas de sustitución y rotación. Una red Feistel de siete rondas permuta después el cuerpo completo. HMAC-SHA-512 vincula la cabecera, el cuerpo cifrado y el contenido recuperado.
 
@@ -10,10 +8,10 @@ La interfaz es local. El iniciador ejecuta la CLI o abre una sesión en el naveg
 
 | Plataforma | Paquete | Inicio |
 | --- | --- | --- |
-| Windows 11 x64 | [ZIP portable](https://raw.githubusercontent.com/JaimeADalton/ampc-studio/main/production/3.0.2/AMPC_Studio_3.0.2_Windows_x64.zip) | Extrae la carpeta completa y abre `ampc-studio.exe`. En PowerShell, `.\ampc-studio.exe --help` muestra la CLI. |
-| Linux x86_64 con glibc 2.31 o posterior | [tar.gz portable](https://raw.githubusercontent.com/JaimeADalton/ampc-studio/main/production/3.0.2/AMPC_Studio_3.0.2_Linux_x86_64.tar.gz) | Extrae el paquete completo y ejecuta `./iniciar-ampc.sh`. Añade `--help` para la CLI. |
+| Windows 11 x64 | [ZIP portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.4/AMPC_Studio_3.0.4_Windows_x64.zip) | Extrae la carpeta completa y abre `ampc-studio.exe`. En PowerShell, `.\ampc-studio.exe --help` muestra la CLI. |
+| Linux x86_64 con glibc 2.31 o posterior | [tar.gz portable](https://github.com/JaimeADalton/ampc-studio/releases/download/v3.0.4/AMPC_Studio_3.0.4_Linux_x86_64.tar.gz) | Extrae el paquete completo y ejecuta `./iniciar-ampc.sh`. Añade `--help` para la CLI. |
 
-La [distribución 3.0.2](production/3.0.2/) incluye las [sumas SHA-256](production/3.0.2/SHA256SUMS) y el [informe de validación](production/3.0.2/VALIDACION.txt). La [versión 3.0.0](https://github.com/JaimeADalton/ampc-studio/releases/tag/v3.0.0-rev2) sigue disponible. Ambos paquetes traen el motor C y su runtime. En Windows, usa un volumen con ACL persistentes, como NTFS, para guardar claves y resultados privados. Linux utiliza `xdg-open` para abrir el navegador de escritorio. El subcomando `gui --no-browser` imprime la dirección privada de la sesión.
+La [versión 3.0.4](https://github.com/JaimeADalton/ampc-studio/releases/tag/v3.0.4) incluye los dos paquetes, las [sumas SHA-256](production/3.0.4/SHA256SUMS) y el [informe de validación](production/3.0.4/VALIDACION.txt). También están disponibles la [3.0.2](production/3.0.2/) y la [3.0.0](https://github.com/JaimeADalton/ampc-studio/releases/tag/v3.0.0-rev2). Ambos paquetes traen el motor C y su runtime. En Windows, usa un volumen con ACL persistentes, como NTFS, para guardar claves y resultados privados. Linux utiliza `xdg-open` para abrir el navegador de escritorio. El subcomando `gui --no-browser` imprime la dirección privada de la sesión.
 
 **En el navegador.** Para cifrar, elige el archivo, genera su clave de recuperación y confirma la copia guardada. Descarga el archivo `.ampc` al terminar. Para recuperar o verificar, selecciona el contenedor e introduce esa misma clave. Guarda la clave por separado. Cierra la sesión desde la interfaz cuando termines.
 
