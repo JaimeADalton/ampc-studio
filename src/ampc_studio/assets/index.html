@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>AMPC Studio · Protección de archivos</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/assets/app.css" />
+    <script src="/assets/flow.js" defer></script>
+    <script src="/assets/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Saltar al contenido</a>
+    <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+      </symbol>
+      <symbol id="i-open" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 7-2.5M12 14v3" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path d="m12 3 8 4v6c0 4-4 7-8 9-4-2-8-5-8-9V7zM8.5 12l2.5 2.5 4.5-5" />
+      </symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24">
+        <path d="M12 16V3m-5 5 5-5 5 5M5 13H3v8h18v-8h-2" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M5 5h14v14" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h8" />
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M12 5C8 2 3 3 3 3v16s5-1 9 2c4-3 9-2 9-2V3s-5-1-9 2zm0 0v16" />
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24">
+        <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M3 6h18M3 12h18M3 18h18" />
+        <circle cx="8" cy="6" r="2" />
+        <circle cx="16" cy="12" r="2" />
+        <circle cx="9" cy="18" r="2" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <circle cx="7" cy="7" r="5" />
+        <path d="m11 11 10 10m-5-5 3-3m-6 0 3-3" />
+      </symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M8 21h8m-4-4v4" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M6 18 18 6" />
+      </symbol>
+      <symbol id="i-power" viewBox="0 0 24 24">
+        <path d="M12 2v10M6 5a9 9 0 1 0 12 0" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3v13m-5-5 5 5 5-5M3 16v5h18v-5" />
+      </symbol>
+    </svg>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="AMPC Studio, inicio">
+        <svg viewBox="0 0 46 46" aria-hidden="true">
+          <path
+            d="m15 3 21 1 8 16-9 22H13L2 26zm0 0 7 17L2 26m20-6 22 0M22 20l13 22m-22 0 1-22 22-16M14 20l8 0"
+          />
+        </svg>
+        <span
+          ><strong>AMPC<span class="brand-dot">.</span></strong
+          ><small>STUDIO</small></span
+        >
+      </a>
+      <p class="nav-label">ESPACIO DE TRABAJO</p>
+      <nav aria-label="Navegación principal">
+        <button class="nav-button active" id="nav-files" type="button">
+          <svg><use href="#i-grid" /></svg><span>Archivos</span
+          ><i aria-hidden="true"></i>
+        </button>
+        <button class="nav-button" data-dialog="help-dialog" type="button">
+          <svg><use href="#i-book" /></svg><span>Cómo funciona</span>
+        </button>
+        <button class="nav-button" data-dialog="security-dialog" type="button">
+          <svg><use href="#i-shield" /></svg><span>Seguridad y límites</span>
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <p><i class="dot"></i> Todo ocurre en tu equipo</p>
+        <span>Sin nube · Sin telemetría</span>
+      </div>
+      <div class="sidebar-footer">
+        <span>Versión <span class="version">3.0.0</span></span
+        ><button type="button" class="close-app" data-dialog="close-dialog">
+          Cerrar sesión <svg><use href="#i-power" /></svg>
+        </button>
+      </div>
+      <div class="mobile-tools">
+        <button
+          type="button"
+          data-dialog="help-dialog"
+          aria-label="Cómo funciona"
+        >
+          <svg><use href="#i-book" /></svg></button
+        ><button
+          type="button"
+          data-dialog="security-dialog"
+          aria-label="Seguridad y límites"
+        >
+          <svg><use href="#i-shield" /></svg></button
+        ><button
+          type="button"
+          id="mobile-close"
+          data-dialog="close-dialog"
+          aria-label="Cerrar aplicación"
+        >
+          <svg><use href="#i-power" /></svg>
+        </button>
+      </div>
+    </aside>
+    <div class="application">
+      <header class="topbar">
+        <div class="crumbs">
+          <span>Espacio de trabajo</span><span aria-hidden="true">/</span
+          ><strong>Archivos</strong>
+        </div>
+        <span class="session"
+          ><i class="dot"></i
+          ><span id="session-label">Sesión local privada</span></span
+        >
+      </header>
+      <main id="workspace" tabindex="-1">
+        <div class="heading">
+          <div>
+            <p class="eyebrow">PROTECCIÓN DE ARCHIVOS</p>
+            <h1>Tus archivos, bajo tu control.</h1>
+            <p>Cifra, recupera y verifica archivos sin salir de tu equipo.</p>
+          </div>
+          <span class="heading-icon"
+            ><svg><use href="#i-lock" /></svg
+          ></span>
+        </div>
+        <div id="alert" class="alert" role="alert" hidden></div>
+        <p
+          id="session-storage-note"
+          class="session-storage-note"
+          role="status"
+          hidden
+        >
+          El navegador ha bloqueado el almacenamiento de sesión. La dirección
+          contiene el acceso privado a esta sesión y permite recargarla. Mantén
+          privada la dirección completa.
+        </p>
+        <div class="columns">
+          <section class="work-card" aria-label="Operaciones de archivo">
+            <div class="tabs" role="tablist" aria-label="Operación">
+              <button
+                id="tab-encrypt"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="operation-panel"
+                data-operation="encrypt"
+              >
+                <svg><use href="#i-lock" /></svg>Cifrar
+              </button>
+              <button
+                id="tab-decrypt"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="operation-panel"
+                data-operation="decrypt"
+                tabindex="-1"
+              >
+                <svg><use href="#i-open" /></svg>Descifrar
+              </button>
+              <button
+                id="tab-verify"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="operation-panel"
+                data-operation="verify"
+                tabindex="-1"
+              >
+                <svg><use href="#i-shield" /></svg>Verificar
+              </button>
+            </div>
+            <div
+              id="operation-panel"
+              class="panel"
+              role="tabpanel"
+              aria-labelledby="tab-encrypt"
+            >
+              <form id="operation-form" novalidate>
+                <fieldset id="form-fields">
+                  <legend class="sr-only">Archivo y protección</legend>
+                  <div class="step-title">
+                    <span class="step-number">01</span>
+                    <div>
+                      <h2 id="file-heading">
+                        Elige el archivo que quieres proteger
+                      </h2>
+                      <p id="file-description">
+                        Cualquier formato. Su contenido se mantiene intacto.
+                      </p>
+                    </div>
+                  </div>
+                  <div id="drop-zone" class="drop-zone">
+                    <div id="empty-file">
+                      <span class="upload-icon"
+                        ><svg><use href="#i-upload" /></svg></span
+                      ><strong>Arrastra tu archivo aquí</strong>
+                      <p>o selecciónalo desde tu equipo</p>
+                    </div>
+                    <div id="selected-file" class="selected-file" hidden>
+                      <span class="upload-icon"
+                        ><svg><use href="#i-file" /></svg></span
+                      ><strong id="file-name"></strong>
+                      <p id="file-size"></p>
+                    </div>
+                    <button
+                      class="choose-button"
+                      id="choose-file"
+                      type="button"
+                    >
+                      <span id="choose-label">Seleccionar archivo</span
+                      ><svg><use href="#i-arrow" /></svg>
+                    </button>
+                    <input
+                      type="file"
+                      id="file-input"
+                      class="sr-only"
+                      tabindex="-1"
+                      aria-label="Archivo que se va a procesar"
+                    />
+                    <p id="format-hint" class="field-help" hidden></p>
+                    <p id="output-hint" class="field-help" hidden></p>
+                    <button class="text-action" id="choose-text" type="button" data-dialog="text-dialog">Escribir texto en lugar de elegir archivo</button>
+                    <p id="upload-limit" class="limit">
+                      Consultando límites de la sesión…
+                    </p>
+                  </div>
+                  <hr />
+                  <div class="step-title">
+                    <span class="step-number">02</span>
+                    <div>
+                      <h2 id="settings-heading">Genera la clave de recuperación</h2>
+                      <p id="settings-description">
+                        AMPC genera 256 bits aleatorios para este archivo.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="password-grid">
+                    <div>
+                      <label id="password-label" for="password">Clave de recuperación</label>
+                      <div class="password-wrap">
+                        <input
+                          id="password"
+                          type="password"
+                          autocomplete="off"
+                          readonly
+                          spellcheck="false"
+                          placeholder="Genera la clave de este archivo"
+                          aria-describedby="password-help"
+                        /><button
+                          id="show-password"
+                          type="button"
+                          aria-label="Mostrar clave de recuperación"
+                          aria-pressed="false"
+                        >
+                          <svg><use href="#i-eye" /></svg>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="confirmation-field">
+                      <label for="confirm-password">Confirma la clave guardada</label
+                      ><input
+                        id="confirm-password"
+                        type="password"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Pega la clave guardada"
+                      />
+                    </div>
+                  </div>
+                  <p id="password-help" class="field-help">
+                    Guarda la clave por separado y pégala en el campo de confirmación.
+                    La necesitarás para recuperar el archivo.
+                  </p>
+                  <p
+                    id="input-feedback"
+                    class="validation-note"
+                    aria-live="polite"
+                    hidden
+                  ></p>
+                  <div id="password-tools" class="password-tools">
+                    <button id="generate-password" type="button" class="text-action" disabled>Generar clave de recuperación</button>
+                  </div>
+                  <div class="submit-row">
+                    <button id="submit" class="primary" type="submit" disabled>
+                      <svg><use href="#i-lock" /></svg
+                      ><span id="submit-label">Cifrar archivo</span
+                      ><span aria-hidden="true">→</span></button
+                    ><span class="local-note"
+                      ><svg><use href="#i-screen" /></svg><span id="engine-status">Procesamiento local</span></span
+                    >
+                  </div>
+                </fieldset>
+              </form>
+              <section
+                id="job-panel"
+                class="job-panel"
+                aria-live="polite"
+                aria-atomic="false"
+                hidden
+              >
+                <p class="eyebrow" id="job-caption">OPERACIÓN EN CURSO</p>
+                <h2 id="status-title">Preparando el archivo</h2>
+                <p id="status-description"></p>
+                <progress
+                  id="progress"
+                  max="100"
+                  value="0"
+                  aria-label="Progreso de la operación"
+                ></progress>
+                <div class="progress-labels">
+                  <span id="progress-amount">0 %</span
+                  ><span id="progress-bytes"></span>
+                </div>
+                <p id="progress-stats" class="field-help" hidden></p>
+                <section id="algorithm-flow" class="film" aria-labelledby="flow-title" aria-live="off" hidden>
+                  <div class="film-heading">
+                    <h3 id="flow-title">Así trabaja AMPC</h3>
+                    <p id="flow-live"></p>
+                  </div>
+                  <canvas id="film-canvas" role="img" aria-labelledby="film-scene film-caption"></canvas>
+                  <div class="film-text">
+                    <h4 id="film-scene"></h4>
+                    <p id="film-caption"></p>
+                  </div>
+                  <input id="film-time" type="range" min="0" max="1000" step="1" value="0" aria-label="Momento de la animación">
+                  <div id="film-chapters" class="film-chapters" role="group" aria-label="Escenas"></div>
+                  <div class="film-block">
+                    <label for="film-block">Bloque</label>
+                    <input id="film-block" type="range" min="0" max="0" value="0">
+                    <output id="film-block-output" for="film-block"></output>
+                  </div>
+                  <div class="film-controls">
+                    <button id="film-prev" type="button">Paso anterior</button>
+                    <button id="film-play" type="button">Pausar</button>
+                    <button id="film-next" type="button">Paso siguiente</button>
+                    <span id="film-step"></span>
+                    <button id="film-speed" type="button">Velocidad 1×</button>
+                    <button id="film-live" type="button">Ver en tiempo real</button>
+                    <button id="film-full" type="button">Pantalla completa</button>
+                  </div>
+                </section>
+                <div id="result-details" class="result-details" hidden></div>
+                <div class="job-actions">
+                  <button id="download" class="primary" type="button" hidden>
+                    <svg><use href="#i-download" /></svg>Descargar archivo</button
+                  ><button id="cancel" class="secondary" type="button">
+                    Cancelar operación</button
+                  ><button id="clear" class="secondary" type="button" hidden>
+                    Limpiar y continuar
+                  </button>
+                </div>
+                <p id="job-note" class="field-help">
+                  El resultado se habilitará al completar todas las
+                  comprobaciones.
+                </p>
+              </section>
+            </div>
+          </section>
+          <aside class="guidance" aria-label="Información de seguridad">
+            <section class="privacy-card">
+              <span class="security-icon"
+                ><svg><use href="#i-shield" /></svg
+              ></span>
+              <p class="eyebrow">DISEÑADO PARA EL CONTROL</p>
+              <h2>Privacidad que empieza en tu equipo.</h2>
+              <p>
+                Una sesión local, un archivo y una clave de recuperación que solo tú
+                conoces.
+              </p>
+              <hr />
+              <ol>
+                <li>
+                  <span>01</span>
+                  <div>
+                    <strong>Sin subir a la nube</strong>
+                    <p>
+                      El navegador se comunica únicamente con la aplicación
+                      local.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span>02</span>
+                  <div>
+                    <strong>Integridad comprobada</strong>
+                    <p>
+                      El resultado se entrega cuando la operación y sus
+                      comprobaciones terminan.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span>03</span>
+                  <div>
+                    <strong>Tu diseño, preservado</strong>
+                    <p>
+                      Permutación por byte, estructura matricial y rotaciones
+                      AMPC.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </section>
+            <section class="key-card">
+              <svg><use href="#i-key" /></svg>
+              <h2>Conserva tu clave de recuperación</h2>
+              <p>
+                Guarda una copia de la clave por separado del archivo cifrado.
+              </p>
+            </section>
+            <button
+              class="security-link"
+              type="button"
+              data-dialog="security-dialog"
+            >
+              Conoce las garantías y los límites<svg>
+                <use href="#i-arrow" />
+              </svg>
+            </button>
+          </aside>
+        </div>
+        <footer class="page-footer">
+          <span>AMPC Studio · Ingeniería transparente</span
+          ><span>AMPCPRO6 · Sin conexión</span>
+        </footer>
+      </main>
+    </div>
+    <dialog id="text-dialog" aria-labelledby="text-dialog-title">
+      <h2 id="text-dialog-title">Cifrar texto</h2>
+      <p>Escribe o pega texto. Se convertirá en un archivo UTF-8 y podrás descargar el resultado cifrado. No se guarda el texto en el navegador de forma deliberada.</p>
+      <label for="text-content">Texto a proteger</label>
+      <textarea id="text-content" rows="7" maxlength="1048576" autocomplete="off" spellcheck="false"></textarea>
+      <div class="job-actions"><button id="use-text" class="primary" type="button">Usar este texto</button>
+        <button type="button" class="secondary" data-close-dialog>Cancelar</button></div>
+    </dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-heading">
+        <h2 id="help-title">Cómo funciona</h2>
+        <button type="button" data-close-dialog aria-label="Cerrar ayuda">
+          <svg><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div class="dialog-content">
+        <ol class="help-steps">
+          <li>
+            <strong>Elige una operación y un archivo.</strong>
+            <p>
+              Cifrar crea un contenedor; descifrar recupera su contenido;
+              verificar comprueba el archivo completo sin generar una descarga
+              de texto claro.
+            </p>
+          </li>
+          <li>
+            <strong>Guarda la clave de recuperación.</strong>
+            <p>
+              Para cifrar, genera la clave del archivo y confirma la copia guardada.
+              Para recuperar un archivo, introduce la clave que guardaste al cifrarlo.
+            </p>
+          </li>
+          <li>
+            <strong>Espera la comprobación completa.</strong>
+            <p>
+              La cancelación conserva tu original. El motor atiende la cancelación
+              entre bloques.
+            </p>
+          </li>
+          <li>
+            <strong>Descarga y conserva tus archivos.</strong>
+            <p>
+              Comprueba la recuperación antes de retirar el original. El
+              navegador decide la carpeta y los permisos de la descarga.
+            </p>
+          </li>
+        </ol>
+        <p>
+          Los resultados inactivos se retiran a los treinta minutos. Usa «Cerrar
+          sesión» para detener el proceso y limpiar el espacio de trabajo;
+          cerrar únicamente la pestaña mantiene el proceso activo.
+        </p>
+      </div>
+      <div class="dialog-footer">
+        <button class="secondary" type="button" data-close-dialog>
+          Entendido
+        </button>
+      </div>
+    </dialog>
+    <dialog id="security-dialog" aria-labelledby="security-title">
+      <div class="dialog-heading">
+        <h2 id="security-title">Seguridad y límites</h2>
+        <button
+          type="button"
+          data-close-dialog
+          aria-label="Cerrar información de seguridad"
+        >
+          <svg><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div class="dialog-content">
+        <h3>Protección del archivo</h3>
+        <p>
+          Las coordenadas de AMPC se mezclan en siete rondas Feistel de archivo completo y se autentican con HMAC-SHA-512. Las claves de
+          recuperación tienen 256 bits aleatorios. Guarda la clave separada del
+          archivo cifrado.
+        </p>
+        <h3>Límites de esta interfaz</h3>
+        <p>
+          Hasta 128 MiB por archivo de entrada, sujetos a un presupuesto de 256
+          MiB entre entrada y resultado. La expansión del cifrado reduce el
+          máximo efectivo. Solo se procesa un trabajo a la vez.
+        </p>
+        <h3>Alcance de la protección</h3>
+        <p>
+          La aplicación no protege frente a malware, administradores,
+          extensiones maliciosas o registros de teclado de tu equipo. El tamaño
+          físico del contenedor es observable. No se garantiza borrado forense
+          ni eliminación completa de copias en memoria.
+        </p>
+        <p>
+          Un cierre forzado puede dejar temporales privados. La publicación
+          atómica depende del sistema de archivos. Esta entrega no constituye
+          certificación FIPS ni auditoría criptográfica externa.
+        </p>
+        <h3>Compatibilidad</h3>
+        <p>
+          AMPCPRO6 usa el núcleo AMPC v5 con permutación por byte,
+          determinantes de matrices 2×2 y 12 rondas de transformación.
+          El descifrado verifica la etiqueta del archivo completo antes de invertir AMPC.
+        </p>
+      </div>
+      <div class="dialog-footer">
+        <button class="secondary" type="button" data-close-dialog>
+          Entendido
+        </button>
+      </div>
+    </dialog>
+    <dialog id="close-dialog" aria-labelledby="close-title">
+      <div class="dialog-heading">
+        <h2 id="close-title">Cerrar la sesión local</h2>
+        <button
+          type="button"
+          data-close-dialog
+          aria-label="Volver a la aplicación"
+        >
+          <svg><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div class="dialog-content">
+        <p>
+          Se cancelará cualquier operación activa y se retirarán los archivos
+          temporales de esta sesión. Descarga primero los resultados que quieras
+          conservar.
+        </p>
+      </div>
+      <div class="dialog-footer">
+        <button class="secondary" type="button" data-close-dialog>
+          Continuar trabajando</button
+        ><button id="confirm-close" class="primary" type="button">
+          Cerrar aplicación
+        </button>
+      </div>
+    </dialog>
+  </body>
+</html>

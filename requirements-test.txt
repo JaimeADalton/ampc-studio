@@ -1,0 +1,3 @@
+hypothesis==6.170.17
+playwright==1.62.0
+pytest==9.2.0

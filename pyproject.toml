@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ampc-studio"
+version = "3.0.0"
+description = "Aplicación local para el núcleo AMPC y su contenedor autenticado AMPCPRO6"
+readme = "README.md"
+requires-python = ">=3.12"
+
+[project.scripts]
+ampc-studio = "ampc_studio.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ampc_studio = ["assets/*", "_native/*.so", "_native/ampc_native_win64.dll", "_native/ampc-libcrypto-3-x64.dll", "_native/*.dylib", "_native/OPENSSL-LICENSE.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+markers = ["browser: recorrido real de Chromium (requiere AMPC_CHROMIUM_EXECUTABLE)"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+exclude = ["build", "dist", "checkpoints", "dependencies", ".venv"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "BLE", "C4", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/ampc_studio"]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+show_error_codes = true
+
+[tool.coverage.run]
+source = ["ampc_studio"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

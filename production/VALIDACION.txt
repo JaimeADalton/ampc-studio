@@ -1,0 +1,30 @@
+AMPC Studio 3.0.0
+Validación de la distribución del 4 de diciembre de 2026
+
+Windows 11 x64
+31 comprobaciones del ZIP extraído. Ejecutable portable, motor C activo, CLI, interfaz en Chromium, descarga y recuperación exacta. La prueba de arranque sin argumentos verificó la entrega de la sesión al navegador configurado.
+
+Linux x86_64
+30 comprobaciones en Ubuntu 20.04 bajo WSL, con glibc 2.31, y 10 verificaciones adicionales con la cuenta nobody. El iniciador abrió una sesión local. Chromium completó el cifrado y la recuperación contra el backend de Linux.
+
+Aislamiento y cierre
+Ambos ejecutables rechazaron claves incorrectas, archivos truncados y etiquetas de autenticación modificadas. El servidor rechazó solicitudes con origen o credenciales de sesión incorrectos y eliminó su carpeta temporal al cerrar durante una carga incompleta.
+
+Interoperabilidad y rendimiento
+Windows verificó y recuperó el archivo cifrado en Linux. Linux hizo lo mismo con el generado en Windows. Los dos archivos recuperados coincidieron byte por byte con los 2.800.000 bytes de entrada. Cada archivo cifrado ocupó 3.202.908 bytes.
+
+                   Cifrado        Recuperación
+Windows              9,98 s          8,03 s
+Linux bajo WSL       9,74 s          7,79 s
+
+Los tiempos corresponden al proceso CLI completo en el equipo de prueba. SHA-256 de la entrada sintética
+b41c1d4ed3d09565388489240f390b38b3d9ea3c2b38de59c9f6111401d090a5
+
+Animación
+La interfaz de los dos programas empaquetados reprodujo en Chromium la animación del cifrado a 60 fotogramas por segundo, sin errores en la página. La animación de la recuperación se comprobó con el mismo código antes de empaquetarlo.
+
+Contenido
+Se comprobó cada archivo extraído con MANIFEST.sha256, los dos permisos de ejecución del paquete Linux y el inventario de módulos de ambos ejecutables. Los paquetes contienen AMPC Studio, el runtime, la guía de inicio y los avisos de las dependencias.
+
+Publicación comunitaria
+El ejecutable Windows de esta entrega figura como NotSigned en Authenticode. El proyecto necesita definir sus términos públicos de distribución. Los avisos de componentes de terceros están en LICENCIAS.
