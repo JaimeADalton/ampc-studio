@@ -1,6 +1,6 @@
 # AMPC Studio 3.0.0
 
-Especificación académica de **AMPCPRO6**, un contenedor de cifrado autenticado de archivos. El núcleo **AMPC v5** permuta un alfabeto de 256 símbolos en cada posición, forma un determinante a partir de la suma íntegra de índices y almacena una coordenada de una matriz modular de $`2\times2`$. Cada coordenada pasa por doce rondas de sustitución y rotación. Una red Feistel de siete rondas permuta después el cuerpo completo. HMAC-SHA-512 vincula la cabecera, el cuerpo cifrado y el contenido recuperado.
+Especificación académica de **AMPCPRO6** (Algoritmo Matricial de Permutación Criptográfica, formato protegido versión 6), un contenedor de cifrado autenticado de archivos. El núcleo **AMPC** permuta un alfabeto de 256 símbolos en cada posición, forma un determinante a partir de la suma íntegra de índices y almacena una coordenada de una matriz modular de $`2\times2`$. Cada coordenada pasa por doce rondas de sustitución y rotación. Una red Feistel de siete rondas permuta después el cuerpo completo. HMAC-SHA-512 vincula la cabecera, el cuerpo cifrado y el contenido recuperado.
 
 La interfaz es local. El iniciador ejecuta la CLI o abre una sesión en el navegador. El procesamiento se realiza en el equipo del usuario. La especificación fija los octetos exactos del formato, sus dos direcciones y el alcance de las garantías. El código matemático está en [`algorithm.py`](src/ampc_studio/algorithm.py), [`format6.py`](src/ampc_studio/format6.py) y [`wide.py`](src/ampc_studio/wide.py).
 
